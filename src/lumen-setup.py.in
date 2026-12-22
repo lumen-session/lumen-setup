@@ -181,9 +181,10 @@ def main():
     print("Lumen was set up:")
     source = read(system_file("rc.xml"))
     path = write("lumen/rc.xml", source)
+    had_copy = os.path.exists(path + ".antes-ajustes")
     rc(path, compositor, start_menu)
-    # the settings' own safety copy, of a file that was never the user's
-    if os.path.exists(path + ".antes-ajustes"):
+    # the settings' safety copy, if made just now, is of a file that was never the user's; an older one is
+    if not had_copy and os.path.exists(path + ".antes-ajustes"):
         os.remove(path + ".antes-ajustes")
     write("lumen/autostart", autostart(program, start_menu))
     write("lumen/menu.xml", menu())

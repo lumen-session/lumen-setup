@@ -152,6 +152,19 @@ class Case(unittest.TestCase):
         self.assertEqual(self.read("lumen/autostart.before-setup-1"), "mine\n")
         self.assertIn("lumen-notify", self.read("lumen/autostart.before-setup-2"))
 
+    def test_force_keeps_the_copy_lumen_settings_made_of_the_original_rc(self):
+        os.makedirs(self.conf + "/lumen")
+        for name, text in (("rc.xml", "changed\n"), ("rc.xml.antes-ajustes", "the original\n")):
+            with open(self.conf + "/lumen/" + name, "w") as f:
+                f.write(text)
+        self.assertEqual(self.run_setup("--force").returncode, 0)
+        self.assertEqual(self.read("lumen/rc.xml.antes-ajustes"), "the original\n")
+        self.assertEqual(self.read("lumen/rc.xml.before-setup-1"), "changed\n")
+
+    def test_no_copy_is_left_of_the_rc_that_setup_itself_wrote(self):
+        self.assertEqual(self.run_setup().returncode, 0)
+        self.assertFalse(os.path.exists(self.conf + "/lumen/rc.xml.antes-ajustes"))
+
 
 if __name__ == "__main__":
     unittest.main()
