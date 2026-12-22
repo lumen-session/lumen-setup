@@ -100,7 +100,12 @@ def autostart(compositor, start_menu):
         lines = [l for l in block.strip().split("\n") if l and not l.startswith("#")]
         if not lines:
             continue
-        program = lines[0].split()[0]
+        words = lines[0].split()
+        program = words[0]
+        if program == "lumen-keep":
+            program = words[1]
+            if not shutil.which("lumen-keep"):
+                block = block.replace("\nlumen-keep ", "\n")
         if program == "lumen-compositor":
             if not compositor:
                 continue
@@ -181,9 +186,10 @@ def main():
     print("Lumen was set up:")
     source = read(system_file("rc.xml"))
     path = write("lumen/rc.xml", source)
+    had_copy = os.path.exists(path + ".antes-ajustes")
     rc(path, compositor, start_menu)
-    # the settings' own safety copy, of a file that was never the user's
-    if os.path.exists(path + ".antes-ajustes"):
+    # the settings' safety copy, if made just now, is of a file that was never the user's; an older one is
+    if not had_copy and os.path.exists(path + ".antes-ajustes"):
         os.remove(path + ".antes-ajustes")
     write("lumen/autostart", autostart(program, start_menu))
     write("lumen/menu.xml", menu())

@@ -132,6 +132,23 @@ class Case(unittest.TestCase):
         self.assertEqual(self.run_setup().returncode, 0)
         self.assertNotIn("picom -b", self.read("lumen/autostart"))
 
+    def test_lumens_daemons_are_kept_running_when_there_is_lumen_keep(self):
+        self.everything()
+        self.run_setup()
+        lines = self.read("lumen/autostart").split("\n")
+        for daemon in ("lumen-settingsd &", "lumen-power &", "lumen-notify &", "lumen-start --daemon &"):
+            self.assertIn(daemon, lines)        # no lumen-keep here: started as they are
+        self.has("lumen-keep")
+        self.run_setup("--force")
+        lines = self.read("lumen/autostart").split("\n")
+        for daemon in ("lumen-settingsd &", "lumen-power &", "lumen-notify &", "lumen-start --daemon &"):
+            self.assertIn("lumen-keep " + daemon, lines)
+
+    def test_a_daemon_that_is_not_there_is_not_kept_either(self):
+        self.has("lumen-keep")
+        self.run_setup()
+        self.assertNotIn("lumen-keep", self.read("lumen/autostart"))
+
     def test_a_setup_of_ones_own_is_not_overwritten(self):
         os.makedirs(self.conf + "/lumen")
         with open(self.conf + "/lumen/autostart", "w") as f:
@@ -151,6 +168,19 @@ class Case(unittest.TestCase):
             self.assertEqual(self.run_setup("--force").returncode, 0)
         self.assertEqual(self.read("lumen/autostart.before-setup-1"), "mine\n")
         self.assertIn("lumen-notify", self.read("lumen/autostart.before-setup-2"))
+
+    def test_force_keeps_the_copy_lumen_settings_made_of_the_original_rc(self):
+        os.makedirs(self.conf + "/lumen")
+        for name, text in (("rc.xml", "changed\n"), ("rc.xml.antes-ajustes", "the original\n")):
+            with open(self.conf + "/lumen/" + name, "w") as f:
+                f.write(text)
+        self.assertEqual(self.run_setup("--force").returncode, 0)
+        self.assertEqual(self.read("lumen/rc.xml.antes-ajustes"), "the original\n")
+        self.assertEqual(self.read("lumen/rc.xml.before-setup-1"), "changed\n")
+
+    def test_no_copy_is_left_of_the_rc_that_setup_itself_wrote(self):
+        self.assertEqual(self.run_setup().returncode, 0)
+        self.assertFalse(os.path.exists(self.conf + "/lumen/rc.xml.antes-ajustes"))
 
 
 if __name__ == "__main__":
