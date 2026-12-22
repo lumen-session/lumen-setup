@@ -1,5 +1,5 @@
 # What to start with a Lumen session on X11, for ~/.config/lumen/autostart.
-# Leave out what you don't have.
+# Leave out what you don't have. lumen-keep starts a daemon again if it crashes.
 
 # The wallpaper lumen-wallpaper set
 nitrogen --restore &
@@ -15,16 +15,16 @@ nitrogen --restore &
 lumen-compositor -b && lumen-wm --reconfigure
 
 # Themes, fonts, keyboard and mouse, as set in Lumen Settings
-lumen-settingsd &
+lumen-keep lumen-settingsd &
 
 # The power: the screen, suspending, the power button and the battery
-lumen-power &
+lumen-keep lumen-power &
 
 # Notifications, over the taskbar's clock. Only one program can show them, so
 # don't start another (dunst, xfce4-notifyd) before it
-lumen-notify &
+lumen-keep lumen-notify &
 
 # The start menu, kept ready. A tap on the Super key opens it: xcape turns it
 # into Control+Alt+space; bind that to lumen-start in rc.xml
-lumen-start --daemon &
+lumen-keep lumen-start --daemon &
 xcape -e 'Super_L=Control_L|Alt_L|space' &

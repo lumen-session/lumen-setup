@@ -100,7 +100,12 @@ def autostart(compositor, start_menu):
         lines = [l for l in block.strip().split("\n") if l and not l.startswith("#")]
         if not lines:
             continue
-        program = lines[0].split()[0]
+        words = lines[0].split()
+        program = words[0]
+        if program == "lumen-keep":
+            program = words[1]
+            if not shutil.which("lumen-keep"):
+                block = block.replace("\nlumen-keep ", "\n")
         if program == "lumen-compositor":
             if not compositor:
                 continue

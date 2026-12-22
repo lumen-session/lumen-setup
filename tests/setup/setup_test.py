@@ -132,6 +132,23 @@ class Case(unittest.TestCase):
         self.assertEqual(self.run_setup().returncode, 0)
         self.assertNotIn("picom -b", self.read("lumen/autostart"))
 
+    def test_lumens_daemons_are_kept_running_when_there_is_lumen_keep(self):
+        self.everything()
+        self.run_setup()
+        lines = self.read("lumen/autostart").split("\n")
+        for daemon in ("lumen-settingsd &", "lumen-power &", "lumen-notify &", "lumen-start --daemon &"):
+            self.assertIn(daemon, lines)        # no lumen-keep here: started as they are
+        self.has("lumen-keep")
+        self.run_setup("--force")
+        lines = self.read("lumen/autostart").split("\n")
+        for daemon in ("lumen-settingsd &", "lumen-power &", "lumen-notify &", "lumen-start --daemon &"):
+            self.assertIn("lumen-keep " + daemon, lines)
+
+    def test_a_daemon_that_is_not_there_is_not_kept_either(self):
+        self.has("lumen-keep")
+        self.run_setup()
+        self.assertNotIn("lumen-keep", self.read("lumen/autostart"))
+
     def test_a_setup_of_ones_own_is_not_overwritten(self):
         os.makedirs(self.conf + "/lumen")
         with open(self.conf + "/lumen/autostart", "w") as f:
