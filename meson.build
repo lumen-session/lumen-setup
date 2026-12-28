@@ -13,6 +13,7 @@ conf.set('localedir', prefix / get_option('localedir'))
 conf.set('themedir', prefix / datadir / 'themes')
 conf.set('pkgdatadir', prefix / pkgdatadir)
 conf.set('bindir', bindir)
+conf.set('libexecdir', prefix / get_option('libexecdir'))
 conf.set('sysconfdir', prefix / get_option('sysconfdir'))
 
 foreach t : ['lumen-setup']

@@ -7,7 +7,7 @@ PREFIX=${1:?usage: tests/setup/run.sh PREFIX}
 HERE=$(cd "$(dirname "$0")" && pwd)
 /usr/bin/python3 -B "$HERE/setup_test.py" "$PREFIX" || exit 1
 
-WORK=$(mktemp -d)
+WORK=$(mktemp -d) || exit 1
 xvfb= wm=
 trap 'kill $wm $xvfb 2>/dev/null; wait 2>/dev/null; rm -rf -- "${WORK:?}"' EXIT
 export HOME=$WORK/home DISPLAY=${DISP:-:97} PATH=$PREFIX/bin:$PATH
