@@ -32,8 +32,14 @@ class Case(unittest.TestCase):
         self.has("picom", 'echo "v12.5"')
         self.has("fc-list", 'echo "Sansation"')
 
-    def run_setup(self, *args, distro="debian"):
-        env = {"HOME": self.home, "PATH": self.bin, "XDG_CONFIG_HOME": self.conf,
+    def new_session(self):
+        """A lumen-wm whose session runs the lists of each kind."""
+        self.script = self.dir + "/openbox-autostart"
+        with open(self.script, "w") as f:
+            f.write("lumen-autostart\n")
+
+    def run_setup(self, *args, distro="debian", **more):
+        env = {**more, "LUMEN_SESSION_SCRIPT": getattr(self, "script", self.dir + "/none"), "HOME": self.home, "PATH": self.bin, "XDG_CONFIG_HOME": self.conf,
                "XDG_DATA_DIRS": self.dir + "/share", "LUMEN_DISTRO": distro}
         return subprocess.run([SETUP, *args], env=env, capture_output=True, text=True)
 
@@ -148,6 +154,51 @@ class Case(unittest.TestCase):
         self.has("lumen-keep")
         self.run_setup()
         self.assertNotIn("lumen-keep", self.read("lumen/autostart"))
+
+    def test_each_session_gets_its_list(self):
+        self.everything()
+        self.has("lumen-wallpaper")
+        self.new_session()
+        self.assertEqual(self.run_setup().returncode, 0)
+        both, x11, wayland = (self.read("lumen/autostart" + end) for end in ("", ".x11", ".wayland"))
+        for daemon in ("lumen-settingsd &", "lumen-power &", "lumen-notify &", "lumen-start --daemon &"):
+            self.assertIn(daemon, both.split("\n"))
+        for line in ("nitrogen --restore &", "picom -b && lumen-wm --reconfigure", "xcape -e"):
+            self.assertIn(line, x11)
+            self.assertNotIn(line, both + wayland)
+        self.assertIn("lumen-wallpaper --restore &", wayland)
+
+    def test_with_a_session_that_runs_one_list_there_is_one(self):
+        self.everything()
+        self.run_setup()
+        self.assertIn("nitrogen --restore", self.read("lumen/autostart"))
+        self.assertFalse(os.path.exists(self.conf + "/lumen/autostart.x11"))
+
+    def test_an_autostart_is_split_only_when_asked_and_when_it_would_run(self):
+        old = "nitrogen --restore &\ntailscale systray &\n"
+        os.makedirs(self.conf + "/lumen")
+        with open(self.conf + "/lumen/autostart", "w") as f:
+            f.write(old)
+        shown = self.run_setup("--split-autostart")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn("autostart.x11", shown.stdout)
+        self.assertEqual(os.listdir(self.conf + "/lumen"), ["autostart"])
+        refused = self.run_setup("--split-autostart", "--apply")
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertEqual(os.listdir(self.conf + "/lumen"), ["autostart"])
+        self.assertEqual(self.read("lumen/autostart"), old)
+        self.new_session()
+        self.assertEqual(self.run_setup("--split-autostart", "--apply").returncode, 0)
+        self.assertIn("tailscale", self.read("lumen/autostart"))
+        self.assertNotIn("nitrogen", self.read("lumen/autostart"))
+        self.assertIn("nitrogen", self.read("lumen/autostart.x11"))
+        self.assertEqual(self.read("lumen/autostart.before-split"), old)
+        self.assertNotEqual(self.run_setup("--split-autostart", "--apply").returncode, 0)
+
+    def test_on_wayland_its_own_programs_are_asked_for(self):
+        asked = self.run_setup(LUMEN_BACKEND="wayland").stdout
+        self.assertIn("swaybg", asked)
+        self.assertNotIn("nitrogen", asked)
 
     def test_a_setup_of_ones_own_is_not_overwritten(self):
         os.makedirs(self.conf + "/lumen")

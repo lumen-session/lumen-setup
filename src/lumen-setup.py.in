@@ -1,15 +1,19 @@
 #!/usr/bin/python3 -I
 """lumen-setup [--force]: writes a first configuration for Lumen (shelf, theme,
 start menu, shortcuts, compositor) using only what this machine has. It leaves a
-configuration of your own alone; --force replaces it and keeps copies."""
+configuration of your own alone; --force replaces it and keeps copies.
+lumen-setup --split-autostart [--apply]: says how an autostart that is only for
+X11 would be told apart into the lists of each session, or does it."""
 import importlib.util, os, re, shutil, subprocess, sys
 
 sys.path.insert(0, "@pkgdatadir@")
-import lumen_config, lumen_distro
+import lumen_autostart, lumen_config, lumen_distro, lumen_session
 
 SHARE = "@pkgdatadir@/setup"
 CONF = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
-OURS = ["lumen/rc.xml", "lumen/autostart", "lumen/menu.xml"]
+OURS = ["lumen/rc.xml", "lumen/autostart", "lumen/autostart.x11", "lumen/autostart.wayland", "lumen/menu.xml"]
+# what lumen-wm's session runs at its start; LUMEN_SESSION_SCRIPT is for the tests
+SESSION_SCRIPT = os.environ.get("LUMEN_SESSION_SCRIPT") or "@libexecdir@/openbox-autostart"
 
 # the first that is installed is pinned: command, window class
 PINS = [
@@ -32,6 +36,7 @@ OWN_ICONS = {"lumen-terminal": "utilities-terminal", "lumen-files": "system-file
 PACKAGES = [("picom", "picom"), ("nitrogen", "nitrogen"), ("xinput", "xinput"), ("xset", "x11-xserver-utils"),
             ("setxkbmap", "x11-xkb-utils"), ("xcape", "xcape"), ("xdotool", "xdotool"),
             ("unsquashfs", "squashfs-tools")]
+WAYLAND_PACKAGES = [("swaybg", "swaybg"), ("wlr-randr", "wlr-randr"), ("Xwayland", "xwayland")]
 ICONS = ("Papirus-Dark", "papirus-icon-theme")
 
 
@@ -117,6 +122,33 @@ def autostart(compositor, start_menu):
     return "\n".join(kept)
 
 
+def runs_the_lists():
+    """The session starts autostart.x11 and autostart.wayland too, not only autostart."""
+    try:
+        return "lumen-autostart" in read(SESSION_SCRIPT)
+    except OSError:
+        return False
+
+
+def split_autostart(apply):
+    folder = CONF + "/lumen"
+    if lumen_autostart.is_split(folder):
+        sys.exit("lumen-setup: there is a list for each session already, nothing was changed.")
+    if apply and not runs_the_lists():
+        sys.exit("lumen-setup: this lumen-wm starts only the one autostart (%s does not run lumen-autostart):\n"
+                 "nothing was changed, or what is for X11 would no longer start." % SESSION_SCRIPT)
+    plan = lumen_autostart.migrate(folder, apply)
+    if not plan:
+        sys.exit("lumen-setup: there is no %s/autostart." % folder)
+    if apply:
+        print("Written, with a copy of what there was in autostart.before-split:\n  " +
+              "\n  ".join("%s/%s" % (folder, name) for name in plan))
+        return
+    for name, text in plan.items():
+        print("==== %s/%s\n%s" % (folder, name, text))
+    print("Nothing was written; lumen-setup --split-autostart --apply does it.")
+
+
 def rc(path, compositor, start_menu):
     config = lumen_config.Config(path)
     config.set("theme/name", "Lumen-Mocha")
@@ -172,6 +204,8 @@ def menu():
 
 def main():
     args = sys.argv[1:]
+    if args in (["--split-autostart"], ["--split-autostart", "--apply"]):
+        return split_autostart(len(args) > 1)
     if args not in ([], ["--force"]):
         sys.exit(__doc__)
     there = [p for p in ("%s/%s" % (CONF, n) for n in OURS) if os.path.exists(p)]
@@ -191,7 +225,16 @@ def main():
     # the settings' safety copy, if made just now, is of a file that was never the user's; an older one is
     if not had_copy and os.path.exists(path + ".antes-ajustes"):
         os.remove(path + ".antes-ajustes")
-    write("lumen/autostart", autostart(program, start_menu))
+    # an autostart.x11 there is makes autostart the list of both sessions
+    if runs_the_lists() or lumen_autostart.is_split(CONF + "/lumen"):
+        # without the line on top: each list gets its own
+        text = autostart(program, start_menu).partition("\n\n")[2]
+        for name, part in lumen_autostart.split(text).items():
+            if not shutil.which("lumen-wallpaper"):
+                part = part.replace(lumen_autostart.WAYLAND_OWN, "")
+            write("lumen/" + name, part)
+    else:
+        write("lumen/autostart", autostart(program, start_menu))
     write("lumen/menu.xml", menu())
     if compositor:
         if os.path.exists(CONF + "/picom/picom.conf") and not args:
@@ -199,7 +242,8 @@ def main():
         else:
             write("picom/picom.conf", read(SHARE + "/picom.conf"))
 
-    missing = [package for command, package in PACKAGES if not shutil.which(command)]
+    wanted = WAYLAND_PACKAGES if lumen_session.KIND == "wayland" else PACKAGES
+    missing = [package for command, package in wanted if not shutil.which(command)]
     if program == "lumen-compositor":
         missing = [p for p in missing if p != "picom"]
     elif shutil.which("picom") and not compositor:
